@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>کیمیاآگر</title>
+
+<!-- PWA Meta Tags -->
+<meta name="theme-color" content="#0a092d" />
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<style>
+  /* Fonts */
+  @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap');
+  :root{ --text-primary:#14532d; --text-secondary:#14532d; --bg-main: #f0fdf4; --cell-bg: linear-gradient(180deg, #bbf7d0, #a7f3d0); --cell-revealed-bg: #dcfce7; --muted:rgba(20,83,45,0.7); }
+  html,body{height:100%;margin:0;font-family: 'Andalus', 'Amiri', serif;-webkit-font-smoothing:antialiased;background:var(--bg-main);color:var(--text-primary); transition: background 0.5s ease, color 0.5s ease;}
+  /* layout */
+  .app{max-width:980px;margin:22px auto;padding:18px;position:relative;z-index:2; display: flex; flex-direction: column; min-height: calc(100vh - 44px);}
+  .game-content { flex-grow: 1; }
+  header{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px; flex-wrap: wrap;}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand h1{font-size:22px;margin:0}
+  .brand-title { font-weight: 700; font-size: 1.5em; } /* فونت مخصوص کلمه کیمیاگر */
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  button,input[type="text"]{background:rgba(0,0,0,0.03);border:1px solid rgba(0,0,0,0.04);color:inherit;padding:8px 12px;border-radius:10px;font-family:inherit;backdrop-filter: blur(6px); transition: transform 0.2s ease, box-shadow 0.2s ease;}
+  button:hover:not(:disabled){transform:translateY(-3px);cursor:pointer;box-shadow:0 8px 30px rgba(0,0,0,0.25)}
+  button:disabled { cursor: not-allowed; opacity: 0.5; }
+  #gridWrap{padding:12px;border-radius:14px;overflow:auto;max-height:70vh;border:1px solid rgba(0,0,0,0.03);box-shadow: 0 8px 40px rgba(0,0,0,0.1)}
+  #grid{display:grid;grid-template-columns:repeat(15,36px);grid-auto-rows:36px;gap:6px;justify-content:center;padding:12px;background:linear-gradient(180deg, rgba(255,255,255,0.2), transparent)}
+  #grid.hint-mode .cell:not(.revealed):not(.flagged) { cursor: help; }
+  .cell{width:36px;height:36px;background:var(--cell-bg);border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size: 16px; user-select:none;color:var(--text-primary);transition:transform .12s ease, box-shadow .12s ease, background .12s ease; box-shadow: inset 0 -2px 6px rgba(0,0,0,0.1)}
+  .cell:not(.revealed):hover{transform:translateY(-4px) scale(1.02); box-shadow: 0 8px 30px rgba(0,0,0,0.18)}
+  .cell.revealed{background:var(--cell-revealed-bg);color:var(--text-secondary);transform:none; box-shadow:none; cursor: default;}
+  .cell.flag{background:linear-gradient(180deg,#082c42,#031824); color:#7ee7ff; transform:scale(1.02);}
+  .cell.virus{background:linear-gradient(180deg,#be123c,#9f1239); color:#fff; box-shadow:0 6px 18px rgba(190,18,60,0.2);}
+  .cell.medicine{background:linear-gradient(180deg,#1d4ed8,#1e40af); color:#fff; box-shadow: 0 8px 30px rgba(29,78,216,0.2);}
+  .badge{padding:6px 10px;border-radius:10px;background:rgba(0,0,0,0.03);border:1px solid rgba(0,0,0,0.04)}
+  /* modals */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:60; opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s ease;}
+  .overlay:not(.hidden) { opacity: 1; visibility: visible; }
+  .modal{background:linear-gradient(180deg, rgba(255,255,255,0.5), rgba(255,255,255,0.4));padding:18px;border-radius:12px;max-width:640px;width:95%;box-shadow:0 12px 40px rgba(0,0,0,0.2);backdrop-filter:blur(10px); transform: scale(0.9); transition: transform 0.3s ease;}
+  .overlay:not(.hidden) .modal { transform: scale(1); }
+  .hidden{display:none !important}
+  .letter-chip{padding:8px 10px;border-radius:8px;background:rgba(0,0,0,0.05);border:1px solid rgba(0,0,0,0.06);min-width:34px;text-align:center;font-size:16px;display:inline-block; margin: 4px;}
+  .instructions, #congratsText, #raziInfoArea { font-family: "Vazirmatn", "B Nazanin", Tahoma, Arial, sans-serif; }
+  /* reveal animation */
+  .reveal-anim{animation:reveal .28s cubic-bezier(.2,.9,.3,1) both}
+  @keyframes reveal{ from{transform:scale(.6);opacity:0} to{transform:scale(1);opacity:1} }
+  /* game over */
+  .gameover-card h2{margin:0 0 8px 0; color: #be123c;}
+  #raziInfoArea { margin-top: 16px; text-align: right; font-size: 0.9em; max-height: 220px; overflow-y: auto; background: rgba(0,0,0,0.05); padding: 10px; border-radius: 8px; display: none; }
+  /* Toast Notification */
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #14532d; color: #fff; padding: 12px 20px; border-radius: 8px; z-index: 100; box-shadow: 0 4px 20px rgba(0,0,0,0.4); opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s, bottom 0.3s; }
+  .toast.show { opacity: 1; visibility: visible; bottom: 40px; }
+  
+  /* --- Themes --- */
+  body.theme-mint { --bg-main: #f0fdf4; --text-primary: #14532d; --text-secondary: #14532d; --cell-bg: linear-gradient(180deg, #bbf7d0, #a7f3d0); --cell-revealed-bg: #dcfce7; --muted:rgba(20,83,45,0.7); }
+  body.theme-lavender { --bg-main: #f5f3ff; --text-primary: #4c1d95; --text-secondary: #4c1d95; --cell-bg: linear-gradient(180deg, #ede9fe, #ddd6fe); --cell-revealed-bg: #f5f3ff; --muted:rgba(76,29,149,0.7); }
+  body.theme-tech { --bg-main: #0a092d; --text-primary: #e0e7ff; --text-secondary: #c7d2fe; --cell-bg: linear-gradient(180deg, #4c1d95, #86198f); --cell-revealed-bg: rgba(10, 9, 45, 0.8); --muted: rgba(224, 231, 255, 0.7); }
+  
+  /* --- Theme-specific Modal Styling --- */
+  .theme-tech .modal { background: linear-gradient(180deg, rgba(29, 25, 66, 0.9), rgba(10, 9, 45, 0.95)); border: 1px solid #4c1d95; color: var(--text-primary); }
+  .theme-tech .instructions, .theme-tech .name-entry { border-color: rgba(224, 231, 255, 0.15); }
+  .theme-tech h2, .theme-tech h3 { color: #c7d2fe; }
+  .theme-tech input[type="text"] { background: rgba(0,0,0,0.2); border: 1px solid #4c1d95; color: #e0e7ff; }
+  .theme-tech input[type="text"]::placeholder { color: rgba(224, 231, 255, 0.4); }
+  .theme-tech #startBtn { background: #6d28d9; border-color: transparent; color: #fff; }
+  .theme-tech #startBtn:hover:not(:disabled) { background: #7c3aed; box-shadow: 0 8px 30px rgba(109, 40, 217, 0.4); }
+  
+  .num1{color:#1d4ed8} .num2{color:#15803d} .num3{color:#a16207} .num4{color:#be123c} .num5{color:#a21caf} .num6{color:#0e7490} .num7{color:#525252} .num8{color:#1f2937}
+
+  /* Number color overrides for dark themes for better visibility */
+  .theme-tech .num1 { color: #818cf8; }
+  .theme-tech .num2 { color: #4ade80; }
+  .theme-tech .num3 { color: #facc15; }
+  .theme-tech .num4 { color: #f472b6; }
+  .theme-tech .num5 { color: #e879f9; }
+  .theme-tech .num6 { color: #22d3ee; }
+  .theme-tech .num7 { color: #a3a3a3; }
+  .theme-tech .num8 { color: #e5e7eb; }
+  
+  .congrats-title { color: #15803d; }
+  .theme-lavender .congrats-title { color: #5b21b6; }
+  .theme-tech .congrats-title { color: #a78bfa; }
+
+  .app-footer { text-align: center; padding: 20px 0; margin-top: auto; color: var(--muted); font-size: 14px; }
+
+  /* --- Scroll Animation Styles --- */
+  #scrollContainer { transition: all 0.6s cubic-bezier(0.68, -0.55, 0.27, 1.55); position: relative; cursor: pointer; }
+  #scrollContainer.closed { width: 60px; height: 90px; background: #eaddc7; border-radius: 5px; box-shadow: 0 5px 15px rgba(0,0,0,0.4); animation: wiggle 1.5s ease-in-out infinite; }
+  #scrollContainer.closed::before, #scrollContainer.closed::after { content: ''; position: absolute; left: -10px; width: 80px; height: 15px; background: #855d3a; border: 2px solid #5d4037; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.4); }
+  #scrollContainer.closed::before { top: -8px; }
+  #scrollContainer.closed::after { bottom: -8px; }
+  .scroll-band { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80px; height: 25px; background: #b71c1c; border: 1px solid #7f1d1d; border-radius: 4px; box-shadow: inset 0 0 5px rgba(0,0,0,0.5), 0 2px 4px rgba(0,0,0,0.3); opacity: 1; transition: opacity 0.3s ease; }
+  #scrollContainer.open .scroll-band { opacity: 0; }
+  @keyframes wiggle { 0%, 100% { transform: rotate(-2deg) scale(1); } 50% { transform: rotate(2deg) scale(1.05); } }
+  #scrollContainer.open { width: 90vw; max-width: 500px; height: 80vh; max-height: 600px; border-radius: 5px; background: #f4e9d8; cursor: default; animation: none; border: 1px solid #d7c8b0; box-shadow: 0 15px 50px rgba(0,0,0,0.5); padding: 20px 0; }
+  #scrollContainer.open::before, #scrollContainer.open::after { content: ''; position: absolute; left: 0; width: 100%; height: 25px; background: linear-gradient(to right, #d1b793, #a7865f, #d1b793); box-shadow: 0 5px 10px rgba(0,0,0,0.3) inset; border-radius: 15px; }
+  #scrollContainer.open::before { top: -12px; }
+  #scrollContainer.open::after { bottom: -12px; }
+  #scrollContent { position: absolute; inset: 20px; color: #4b2c20; font-family: 'Andalus', 'Amiri', serif; opacity: 0; transition: opacity 0.5s ease 0.4s; overflow-y: auto; direction: rtl; text-align: right; font-size: 1.1em; line-height: 2; padding: 10px 20px; }
+  #scrollContainer.open #scrollContent { opacity: 1; }
+  #scrollContent p { margin: 0 0 1.5em 0; }
+  #scrollContent p:first-child { text-align: center; font-weight: bold; }
+  #scrollContent p:last-of-type { margin-top: 40px; font-size: 0.9em; }
+
+  /* --- START: Mobile Optimization --- */
+  @media (max-width: 600px) {
+    .app {
+      margin: 8px auto;
+      padding: 8px;
+      min-height: calc(100vh - 16px);
+    }
+    header {
+      gap: 8px;
+      justify-content: center; /* Center controls on mobile */
+    }
+    .brand h1 {
+      font-size: 18px; /* Smaller brand title */
+    }
+    .controls {
+      justify-content: center;
+      gap: 6px;
+    }
+    button, .badge {
+      padding: 6px 10px;
+      font-size: 13px; /* Smaller button/badge text */
+    }
+    #gridWrap {
+      padding: 8px;
+      max-height: 75vh;
+    }
+    #grid {
+      /* Main optimization: smaller cells for mobile */
+      grid-template-columns: repeat(15, 28px);
+      grid-auto-rows: 28px;
+      gap: 4px;
+    }
+    .cell {
+      width: 28px;
+      height: 28px;
+      font-size: 14px;
+      border-radius: 6px;
+    }
+    .modal {
+        width: 95%;
+        padding: 15px;
+    }
+    .instructions ul {
+        padding-right: 15px;
+    }
+  }
+  /* --- END: Mobile Optimization --- */
+</style>
+</head>
+<body class="theme-tech">
+<div class="app">
+  <div class="game-content">
+    <header>
+      <div class="brand">
+        <svg width="52" height="52" viewBox="0 0 24 24" fill="none" aria-hidden><rect width="24" height="24" rx="5" fill="currentColor" opacity="0.1"/><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        <div>
+          <h1><span class="brand-title">کیمیاآگر</span></h1>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="badge" id="playerNameBadge">بازیکن</div>
+        <button id="newGameBtn">شروع جدید</button>
+        <button id="hintBtn">راهنمایی (3)</button>
+        <button id="themeBtn">تغییر تم</button>
+        <div class="badge">پرچم‌ها: <span id="flagCount">0</span> / <span id="totalBombsDisplay">40</span></div>
+        <div class="badge">زمان: <span id="timer">0</span></div>
+      </div>
+    </header>
+    <div id="gridWrap"><div id="grid" role="grid" aria-label="زمین بازی"></div></div>
+  </div>
+  <footer class="app-footer">Developed by: Morteza Heydari</footer>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<!-- name modal -->
+<div id="nameModal" class="overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="ورود نام و توضیحات">
+    <h2>به بازی کیمیاآگر خوش آمدید!</h2>
+    <div class="instructions" style="text-align: right; margin-bottom: 20px; border-bottom: 1px solid; padding-bottom: 15px;">
+      <h3 style="margin-top:0;">راهنمای کامل بازی:</h3>
+      <p><strong>هدف اصلی:</strong> شما باید تمام خانه‌های امن زمین بازی را پیدا کنید، بدون اینکه روی خانه‌هایی که «ویروس» 🦠 دارند کلیک کنید.سرعت عمل شما همیشه مهم خواهد بود!</p>
+      <ul style="padding-right: 20px;">
+        <li><strong>کلیک چپ (باز کردن خانه):</strong> با کلیک چپ، یک خانه را باز می‌کنید.
+            <ul>
+                <li>اگر آن خانه یک <strong>عدد</strong> را نشان دهد، آن عدد تعداد ویروس‌های موجود در ۸ خانه همسایه (اطراف) آن را مشخص می‌کند.</li>
+                <li>اگر خانه <strong>خالی</strong> باشد، یعنی هیچ ویروسی در همسایگی آن نیست و تمام خانه‌های همسایه به طور خودکار باز می‌شوند.</li>
+                <li>اگر روی خانه دارای <strong>ویروس</strong> کلیک کنید، بازی را می‌بازید!</li>
+            </ul>
+        </li>
+        <li><strong>کلیک راست (پرچم‌گذاری):</strong> اگر شک دارید خانه‌ای ویروس دارد، روی آن کلیک راست کنید تا یک پرچم ⚑ روی آن قرار بگیرد. این کار صرفاً یک راهنما برای خود شماست و می‌توانید با کلیک راست مجدد، پرچم را بردارید.</li>
+        <li><strong>داروها و حروف:</strong> در میان ویروس‌ها، ۱۰ «دارو» 💊 پنهان شده است. وقتی تمام خانه‌های امن اطراف یک دارو را باز کنید، آن دارو به همراه یک حرف از نام دانشمند بزرگ ایرانی آشکار می‌شود.</li>
+        <li><strong>شرط پیروزی:</strong> زمانی که تمام خانه‌های امن را باز کرده باشید، مرحله نهایی آغاز می‌شود. شما باید با حروفی که از داروها به دست آورده‌اید، نام دانشمند را حدس بزنید تا برنده نهایی بازی شوید!</li>
+      </ul>
+      <p style="background: rgba(109,40,217,0.1); padding: 10px; border-radius: 8px; color: var(--text-primary); font-weight: bold; border-right: 3px solid #6d28d9;">
+        توجه: پس از حدس کلمه و مشاهده پیام تبریک نهایی، از صفحه اسکرین‌شات بگیرید و برای ما ارسال کنید تا در مسابقه شرکت داده شوید!
+      </p>
+    </div>
+    <div class="name-entry">
+      <p style="text-align: right; margin-bottom: 8px;">برای شروع، نام خود را وارد کنید:</p>
+      <input id="nameInput" type="text" placeholder="مثلاً: کیمیا" />
+      <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
+        <button id="startBtn">شروع بازی</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- All other modals (guess, game over, congrats) -->
+<div id="guessModal" class="overlay hidden">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h2>مرحله نهایی: حدس کلمه</h2>
+    <p>شما تمام خانه‌های امن را پیدا کردید! حالا با استفاده از حروف زیر، نام دانشمند بزرگ ایرانی را حدس بزنید.</p>
+    <div id="lettersArea" style="text-align:center;margin:12px 0; padding: 8px; background: rgba(0,0,0,0.1); border-radius: 8px;"></div>
+    <div style="display:flex;gap:8px;align-items:center;justify-content:center;">
+      <input id="guessInput" type="text" placeholder="کلمه را وارد کنید..." />
+      <button id="submitGuess">ثبت</button>
+    </div>
+    <p id="guessMsg" class="footer-note"></p>
+  </div>
+</div>
+<div id="gameOverModal" class="overlay hidden">
+    <div class="gameover-card modal" role="dialog" aria-modal="true">
+      <h2 id="gameOverTitle">بازی تمام شد</h2>
+      <p id="gameOverMessage">متاسفانه روی ویروس کلیک کردید!</p>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
+        <button id="restartBtn">شروع دوباره</button>
+      </div>
+    </div>
+</div>
+<div id="congratsModal" class="overlay hidden">
+  <div class="modal" style="text-align: center;">
+    <h2 class="congrats-title">🎉 تبریک! 🎉</h2>
+    <div id="congratsText" style="margin: 16px 0; font-size: 1.1em;"></div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
+      <button id="playAgainBtn">بازی دوباره</button>
+      <button id="learnMoreBtn">✨ درباره زکریای رازی بیشتر بدانید</button>
+    </div>
+    <div id="raziInfoArea"></div>
+  </div>
+</div>
+
+<!-- Scroll Modal (New) -->
+<div id="scrollModal" class="overlay hidden">
+    <div id="scrollContainer" class="closed">
+        <span class="scroll-band"></span>
+        <div id="scrollContent" class="hidden">
+            <p>بِنَامِ یَزدانِ دَانَا وَ جَان‌بَخش</p>
+            <p>آن کِه اَز نیستی هستی پدید آورد وَ اَز تاریکی فُروغ برانگیخت<br>ای فَرزَندِ دَانَا وَ جُویَندۀ راز</p>
+            <p>نامَکی بِمَن رسید وَ دانِستم کِه در کارِ خویش کوشایی<br>و در طَلَبِ دانِش هِمَت نهادی وَ پای در میدانِ داروسازی نهادی<br>این خوی، خویِ مَردانِ بُزرگ است</p>
+            <p>کِه خِرَد بکار دارند وَ اَز آموختن دل‌سَرد نِگردَند<br>بِدان، ای نوآموزِ کِیمیَا<br>کِه دانِشِ دارو زادۀ کِیمیَاست<br>و کِیمیَا چیزى نیست جُز شِناختِ دِگرگونیِ گوهرها وَ یافتنِ رازِ آفرینِش</p>
+            <p>هَر کِه سَرِشتِ خویش وَ گوهرِ چیزها بَشناسَد<br>بِدَرِ رازِ هستی رَسَد وَ درهایِ بَسته بر وِی گُشاده گردد<br>در این راه دِلِ اَستوار وَ جانِ شکیبا باید<br>کِه راهِ دانِش دِراز است وَ پُرسَنگ</p>
+            <p>بَس رَنج باید بُرد وَ کوشِش باید کَرد<br>تا اَز سَنگ گوهر bَرآیَد<br>و اَز سوختنِ شَبها چراغِ یَقین برافروزد<br>چون در کارِ خویش بِفَرجام رَسیدی وَ کامیابی یافتی</p>
+            <p>بِدان کِه زندگانی نیز چُنین است<br>هَر گام پَی‌ه‌اى وَ هَر آزِمون درسی گِرانمایه<br>اکنون کِه بِخانۀ دانِشِ جُندیشاپور درآمدی<br>چون چَشمهٔ روشن باش کِه هَر چه در او اُفتَد پاک وَ زَلال گردد<br>اَز پُرسِش مِرم وَ اَز دانِستَن مَلول مَباش<br>کِه پُرسِش دارویِ نادانی است وَ دانایی فُروغِ جان</br>در پایان ای شاگِردِ کِیمیَا</p>
+            <p>اَگر دانایی را بِراستی بِجویی وَ دِل در کارِ مردم نِهی<br>نِه داروسازِ تَن، بَل کِیمیَاگَرِ جانها گردی</p>
+            <p>اَز دارُالرَّی<br>در سالی کِه خِرَد بر نادانی فایِق آمد<br>ابوبَکْر مُحَمَّد بْن زَکریایِ رازی</p>
+            <button id="closeScrollBtn" style="margin: 20px auto; display: block;">خواندم</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    // --- Game Settings ---
+    const ROWS = 15;
+    const COLS = 15;
+    const TOTAL_BOMBS = 40;
+    const LETTERS = "زکریایرازی".split('');
+
+    // --- DOM Elements ---
+    const gridEl = document.getElementById('grid');
+    const flagCountEl = document.getElementById('flagCount');
+    const totalBombsDisplay = document.getElementById('totalBombsDisplay');
+    const timerEl = document.getElementById('timer');
+    const nameModal = document.getElementById('nameModal');
+    const startBtn = document.getElementById('startBtn');
+    const nameInput = document.getElementById('nameInput');
+    const newGameBtn = document.getElementById('newGameBtn');
+    const playerNameBadge = document.getElementById('playerNameBadge');
+    const themeBtn = document.getElementById('themeBtn');
+    const hintBtn = document.getElementById('hintBtn');
+    const toastEl = document.getElementById('toast');
+    
+    // Modals
+    const guessModal = document.getElementById('guessModal');
+    const lettersArea = document.getElementById('lettersArea');
+    const submitGuess = document.getElementById('submitGuess');
+    const guessInput = document.getElementById('guessInput');
+    const guessMsg = document.getElementById('guessMsg');
+    const gameOverModal = document.getElementById('gameOverModal');
+    const gameOverTitle = document.getElementById('gameOverTitle');
+    const gameOverMessage = document.getElementById('gameOverMessage');
+    const restartBtn = document.getElementById('restartBtn');
+    const congratsModal = document.getElementById('congratsModal');
+    const congratsText = document.getElementById('congratsText');
+    const playAgainBtn = document.getElementById('playAgainBtn');
+    const learnMoreBtn = document.getElementById('learnMoreBtn');
+    const raziInfoArea = document.getElementById('raziInfoArea');
+    // New Scroll Elements
+    const scrollModal = document.getElementById('scrollModal');
+    const scrollContainer = document.getElementById('scrollContainer');
+    const scrollContent = document.getElementById('scrollContent');
+    const closeScrollBtn = document.getElementById('closeScrollBtn');
+
+
+    // --- Game State ---
+    let board = [];
+    let cellEls = [];
+    let playerName = '';
+    let gameActive = false;
+    let firstClick = true;
+    let flagsPlaced = 0;
+    let revealedCount = 0;
+    let timerInterval = null;
+    let hintsLeft = 3;
+    let hintModeActive = false;
+    let currentTheme = 2; // Start with theme-tech
+    let guessAttemptsLeft = 3;
+    let totalAttempts = 0;
+    let totalTimePlayed = 0;
+    const themes = ['theme-mint', 'theme-lavender', 'theme-tech'];
+
+    // --- Core Game Functions ---
+
+    function setupGame() {
+        gameActive = true;
+        firstClick = true;
+        flagsPlaced = 0;
+        revealedCount = 0;
+        hintsLeft = 3;
+        hintModeActive = false;
+        guessAttemptsLeft = 3;
+        totalAttempts++;
+        
+        updateHintButton();
+        totalBombsDisplay.textContent = TOTAL_BOMBS;
+        updateFlagCount();
+        startTimer();
+        
+        raziInfoArea.style.display = 'none';
+        learnMoreBtn.textContent = '✨ درباره زکریای رازی بیشتر بدانید';
+
+        board = [];
+        for (let i = 0; i < ROWS * COLS; i++) {
+            board.push({
+                isBomb: false, isLetter: false, letter: '',
+                revealed: false, flagged: false, adjacentBombs: 0, found: false,
+            });
+        }
+
+        gridEl.innerHTML = '';
+        cellEls = [];
+        for (let i = 0; i < ROWS * COLS; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.index = i;
+            cell.addEventListener('click', () => onCellClick(i));
+            cell.addEventListener('contextmenu', (e) => { e.preventDefault(); onCellRightClick(i); });
+            gridEl.appendChild(cell);
+            cellEls.push(cell);
+        }
+    }
+
+    function placeBombs(firstClickIndex) {
+        // 1. Determine all possible bomb locations (everywhere except the safe zone)
+        const safeZone = new Set([firstClickIndex, ...getNeighbors(firstClickIndex)]);
+        const possibleBombIndices = [];
+        for (let i = 0; i < ROWS * COLS; i++) {
+            if (!safeZone.has(i)) {
+                possibleBombIndices.push(i);
+            }
+        }
+
+        // 2. Shuffle and pick bomb locations using Fisher-Yates algorithm for better distribution
+        for (let i = possibleBombIndices.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [possibleBombIndices[i], possibleBombIndices[j]] = [possibleBombIndices[j], possibleBombIndices[i]];
+        }
+        const bombIndices = new Set(possibleBombIndices.slice(0, TOTAL_BOMBS));
+
+        // 3. Update the board with bombs and letters
+        let lettersToAssign = [...LETTERS];
+        bombIndices.forEach(index => {
+            board[index].isBomb = true;
+            if (lettersToAssign.length > 0) {
+                board[index].isLetter = true;
+                board[index].letter = lettersToAssign.pop();
+            }
+        });
+
+        // 4. Calculate adjacent bomb counts for ALL cells
+        for (let i = 0; i < ROWS * COLS; i++) {
+            if (!board[i].isBomb) {
+                let count = 0;
+                getNeighbors(i).forEach(neighborIndex => {
+                    if (board[neighborIndex].isBomb) {
+                        count++;
+                    }
+                });
+                board[i].adjacentBombs = count;
+            }
+        }
+    }
+
+    function onCellClick(index) {
+        if (!gameActive || board[index].revealed || board[index].flagged) return;
+
+        if (hintModeActive) {
+            handleHintClick(index);
+            return;
+        }
+
+        if (firstClick) {
+            placeBombs(index);
+            firstClick = false;
+        }
+
+        if (board[index].isBomb) {
+            endGame(false, { isLetter: board[index].isLetter });
+            return;
+        }
+        revealCell(index);
+        checkWinCondition();
+        checkSurroundedBombs();
+    }
+    
+    function revealCell(index) {
+        const cellData = board[index];
+        if (cellData.revealed || cellData.flagged) return;
+        cellData.revealed = true;
+        revealedCount++;
+        const cellEl = cellEls[index];
+        cellEl.classList.add('revealed', 'reveal-anim');
+        
+        if (cellData.adjacentBombs > 0) {
+            cellEl.textContent = cellData.adjacentBombs;
+            cellEl.classList.add('num' + cellData.adjacentBombs);
+        } else {
+            getNeighbors(index).forEach(neighborIndex => revealCell(neighborIndex));
+        }
+    }
+
+    function onCellRightClick(index) {
+        if (!gameActive || board[index].revealed) return;
+        const cellData = board[index];
+        cellData.flagged = !cellData.flagged;
+        if (cellData.flagged) {
+            flagsPlaced++;
+            cellEls[index].classList.add('flag');
+            cellEls[index].textContent = '⚑';
+        } else {
+            flagsPlaced--;
+            cellEls[index].classList.remove('flag');
+            cellEls[index].textContent = '';
+        }
+        updateFlagCount();
+        checkSurroundedBombs();
+    }
+
+    function activateHintMode() {
+        if (!gameActive || hintsLeft <= 0 || hintModeActive) return;
+        hintModeActive = true;
+        gridEl.classList.add('hint-mode');
+        hintBtn.textContent = 'یک خانه را انتخاب کنید';
+        showToast('حالت راهنمایی فعال شد. روی یک خانه بسته کلیک کنید.');
+    }
+
+    function handleHintClick(index) {
+        const cellData = board[index];
+        if (cellData.revealed || cellData.flagged) {
+            showToast('لطفا یک خانه بسته را انتخاب کنید.');
+            return;
+        }
+
+        hintModeActive = false;
+        gridEl.classList.remove('hint-mode');
+        hintsLeft--;
+        updateHintButton();
+
+        if (cellData.isBomb) {
+            cellData.flagged = true;
+            flagsPlaced++;
+            cellEls[index].classList.add('flag');
+            cellEls[index].textContent = '⚑';
+            updateFlagCount();
+            checkSurroundedBombs();
+            showToast('اینجا یک ویروس بود! برایتان پرچم گذاشتم.');
+        } else {
+            revealCell(index);
+            checkWinCondition();
+            checkSurroundedBombs();
+        }
+    }
+
+    function checkSurroundedBombs() {
+        for (let i = 0; i < board.length; i++) {
+            const cellData = board[i];
+            if (cellData.isBomb && !cellData.found) {
+                const neighbors = getNeighbors(i);
+                const isSurrounded = neighbors.length > 0 && neighbors.every(n_idx => board[n_idx].revealed || board[n_idx].flagged);
+                if (isSurrounded) {
+                    cellData.found = true;
+                    cellData.revealed = true; // BUG FIX: Mark as revealed to prevent game over on click
+                    const cellEl = cellEls[i];
+                    cellEl.classList.remove('flag');
+                    cellEl.classList.add('revealed');
+                    if (cellData.isLetter) {
+                        cellEl.textContent = '💊';
+                        cellEl.classList.add('medicine');
+                        showToast(`تبریک! شما حرف «${cellData.letter}» را پیدا کردید.`);
+                    } else {
+                        cellEl.textContent = '🦠';
+                        cellEl.classList.add('virus');
+                        showToast('شما یک ویروس را پیدا کردید!');
+                    }
+                }
+            }
+        }
+    }
+
+    function checkWinCondition() {
+        if (revealedCount === (ROWS * COLS) - TOTAL_BOMBS) endGame(true);
+    }
+
+    function endGame(isWin, reason = {}) {
+        gameActive = false;
+        hintBtn.disabled = true;
+        if (isWin) {
+            setTimeout(() => showGuessModal(), 500);
+        } else {
+            totalTimePlayed += parseInt(timerEl.textContent, 10);
+            stopTimer();
+            revealAllBombs();
+            setTimeout(() => {
+                if (reason.isLetter) {
+                    gameOverTitle.textContent = 'داروی اشتباه';
+                    gameOverMessage.textContent = 'متاسفانه شما روی داروی اشتباه کلیک کردین';
+                } else {
+                    gameOverTitle.textContent = 'بازی تمام شد';
+                    gameOverMessage.textContent = 'متاسفانه روی ویروس کلیک کردید!';
+                }
+                showModal(gameOverModal);
+            }, 1000);
+        }
+    }
+    
+    function showGuessModal() {
+        const foundLetters = board.filter(c => c.isLetter).map(c => c.letter).sort(() => Math.random() - 0.5);
+        lettersArea.innerHTML = '';
+        foundLetters.forEach(letter => {
+            const chip = document.createElement('span');
+            chip.className = 'letter-chip';
+            chip.textContent = letter;
+            lettersArea.appendChild(chip);
+        });
+        guessInput.value = '';
+        guessMsg.textContent = `شما ${guessAttemptsLeft} شانس برای حدس کلمه دارید.`;
+        showModal(guessModal);
+    }
+    
+    submitGuess.addEventListener('click', () => {
+        const guess = guessInput.value.trim().replace(/\s/g, '');
+        if (guess === "زکریایرازی") {
+            totalTimePlayed += parseInt(timerEl.textContent, 10);
+            stopTimer();
+            hideModal(guessModal);
+            showScrollAnimation();
+        } else {
+            guessAttemptsLeft--;
+            if (guessAttemptsLeft > 0) {
+                guessMsg.textContent = `حدس شما اشتباه بود. ${guessAttemptsLeft} شانس دیگر باقیست.`;
+                guessInput.value = '';
+                guessInput.focus();
+            } else {
+                totalTimePlayed += parseInt(timerEl.textContent, 10);
+                stopTimer();
+                hideModal(guessModal);
+                revealAllBombs();
+                gameOverTitle.textContent = 'شانس دیگری ندارید';
+                gameOverMessage.textContent = 'متاسفانه نتوانستید کلمه را در سه مرحله حدس بزنید.';
+                showModal(gameOverModal);
+            }
+        }
+    });
+
+    function revealAllBombs() {
+        board.forEach((cellData, index) => {
+            if (cellData.isBomb) {
+                const cellEl = cellEls[index];
+                if(cellEl.classList.contains('flag')) return;
+                cellEl.classList.add('revealed');
+                cellEl.textContent = cellData.isLetter ? '💊' : '🦠';
+                cellEl.classList.add(cellData.isLetter ? 'medicine' : 'virus');
+            }
+        });
+    }
+
+    // --- New Scroll Animation Functions ---
+    function showScrollAnimation() {
+        showModal(scrollModal);
+        scrollContent.classList.add('hidden');
+    }
+    
+    function openScroll() {
+        if (scrollContainer.classList.contains('closed')) {
+            scrollContainer.classList.remove('closed');
+            scrollContainer.classList.add('open');
+            scrollContent.classList.remove('hidden');
+        }
+    }
+
+    function closeScroll() {
+        scrollContainer.classList.remove('open');
+        scrollContainer.classList.add('closed');
+        scrollContent.classList.add('hidden');
+        
+        setTimeout(() => {
+            hideModal(scrollModal);
+            congratsText.innerHTML = `<strong>${escapeHtml(playerName)} عزیز، صمیمانه تبریک میگم!</strong><br>شما با موفقیت کلمه را حدس زدید.<p style="margin-top: 15px; font-size: 0.85em; color: var(--muted);">(تعداد کل تلاش‌ها: ${totalAttempts} | زمان کل بازی: ${totalTimePlayed} ثانیه)</p>`;
+            showModal(congratsModal);
+        }, 700);
+    }
+
+
+    function toggleRaziInfo() {
+        const infoArea = raziInfoArea;
+        const isVisible = infoArea.style.display === 'block';
+
+        if (isVisible) {
+            infoArea.style.display = 'none';
+            learnMoreBtn.textContent = '✨ درباره زکریای رازی بیشتر بدانید';
+        } else {
+            infoArea.style.display = 'block';
+            learnMoreBtn.textContent = 'بستن توضیحات';
+            if (infoArea.innerHTML.trim() === '') {
+                 infoArea.innerHTML = `
+                    <h4 style="margin-top:0;">محمد زکریای رازی</h4>
+                    <p style="text-align: justify;">
+                        محمد بن زکریای رازی (۲۵۱ ه.ق. – ۳۱۳ ه.ق.)، پزشک، فیلسوف و شیمیدان بزرگ ایرانی بود که آثار ماندگاری در زمینه‌های پزشکی، شیمی و فلسفه از خود به جای گذاشت. او به عنوان کاشف الکل شناخته می‌شود و تأثیر عمیقی بر علم، به ویژه در جهان اسلام و اروپای قرون وسطی داشت. کتاب‌های او مانند «الحاوی فی الطب» برای قرن‌ها به عنوان مرجع اصلی پزشکی در دانشگاه‌های اروپایی تدریس می‌شد.
+                    </p>
+                    <h4 style="margin-top: 10px;">بزرگداشت روز داروساز</h4>
+                    <p style="text-align: justify;">
+                        پنجم شهریورماه، همزمان با زادروز زکریای رازی، در ایران به عنوان «روز داروساز» نام‌گذاری شده است. این نام‌گذاری به پاس قدردانی از خدمات ارزشمند این دانشمند بزرگ به علم داروسازی و همچنین برای تجلیل از جایگاه مهم داروسازان در نظام سلامت کشور انجام شده است. رازی با رویکرد علمی و تجربی خود، پایه‌های داروسازی مدرن را بنا نهاد.
+                    </p>
+                `;
+            }
+        }
+    }
+
+    function getNeighbors(index) {
+        const neighbors = [];
+        const [row, col] = [Math.floor(index / COLS), index % COLS];
+        for (let r = -1; r <= 1; r++) {
+            for (let c = -1; c <= 1; c++) {
+                if (r === 0 && c === 0) continue;
+                const newRow = row + r;
+                const newCol = col + c;
+                if (newRow >= 0 && newRow < ROWS && newCol >= 0 && newCol < COLS) {
+                    neighbors.push(newRow * COLS + newCol);
+                }
+            }
+        }
+        return neighbors;
+    }
+    
+    function updateFlagCount() { flagCountEl.textContent = flagsPlaced; }
+    function updateHintButton() { 
+        hintBtn.textContent = `راهنمایی (${hintsLeft})`;
+        hintBtn.disabled = hintsLeft <= 0 || !gameActive;
+    }
+    function startTimer() {
+        stopTimer();
+        let seconds = 0;
+        timerEl.textContent = seconds;
+        timerInterval = setInterval(() => { seconds++; timerEl.textContent = seconds; }, 1000);
+    }
+    function stopTimer() { clearInterval(timerInterval); }
+    function showModal(modal) {
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            modal.style.opacity = 1;
+            const innerModal = modal.querySelector('.modal, #scrollContainer');
+            if(innerModal) innerModal.style.transform = 'scale(1)';
+        }, 10);
+    }
+    function hideModal(modal) {
+        modal.style.opacity = 0;
+        const innerModal = modal.querySelector('.modal, #scrollContainer');
+        if(innerModal) innerModal.style.transform = 'scale(0.9)';
+        setTimeout(() => modal.classList.add('hidden'), 300);
+    }
+    function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add('show');
+        setTimeout(() => { toastEl.classList.remove('show'); }, 3000);
+    }
+    function changeTheme() {
+        currentTheme = (currentTheme + 1) % themes.length;
+        document.body.className = themes[currentTheme];
+    }
+    function escapeHtml(s){ return s.replace(/[&<>"']/g, (m)=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+
+    startBtn.addEventListener('click', () => {
+        playerName = nameInput.value.trim() || 'کیمیاگر';
+        playerNameBadge.textContent = escapeHtml(playerName);
+        hideModal(nameModal);
+        setupGame();
+    });
+    newGameBtn.addEventListener('click', setupGame);
+    restartBtn.addEventListener('click', () => { hideModal(gameOverModal); setupGame(); });
+    playAgainBtn.addEventListener('click', () => { hideModal(congratsModal); setupGame(); });
+    learnMoreBtn.addEventListener('click', toggleRaziInfo);
+    themeBtn.addEventListener('click', changeTheme);
+    hintBtn.addEventListener('click', activateHintMode);
+    
+    scrollContainer.addEventListener('click', openScroll);
+    closeScrollBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeScroll();
+    });
+
+    function initialize() {
+        document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+        showModal(nameModal);
+        nameInput.focus();
+    }
+    
+    initialize();
+})();
+</script>
+
+<!-- Service Worker Registration -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(registration => {
+          console.log('ServiceWorker registration successful with scope: ', registration.scope);
+        })
+        .catch(err => {
+          console.log('ServiceWorker registration failed: ', err);
+        });
+    });
+  }
+</script>
+</body>
+</html>
